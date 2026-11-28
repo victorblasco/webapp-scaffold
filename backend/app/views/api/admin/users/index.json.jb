@@ -1,0 +1,1 @@
+@users.map { |user| render partial: 'api/admin/users/user', locals: { user: user } }

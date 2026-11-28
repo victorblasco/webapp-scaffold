@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pick colours · __APP_NAME__</title>
+<style>
+  :root {
+    --font: "Noto Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: var(--font); color: #e4e4e7;
+    background: radial-gradient(1200px 600px at 80% -10%, color-mix(in srgb, var(--p-500) 22%, transparent), transparent 60%),
+                radial-gradient(900px 500px at -10% 110%, color-mix(in srgb, var(--s-500) 18%, transparent), transparent 60%),
+                #09090b;
+    min-height: 100vh; transition: background .4s;
+  }
+  .page { display: grid; grid-template-columns: 420px 1fr; gap: 32px; max-width: 1400px; margin: 0 auto; padding: 32px; }
+  @media (max-width: 1000px) { .page { grid-template-columns: 1fr; } }
+
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .muted { color: #a1a1aa; font-size: 13px; }
+
+  /* ---------- controls ---------- */
+  .panel { background: rgba(24,24,27,.75); border: 1px solid #27272a; border-radius: 18px; padding: 20px; backdrop-filter: blur(12px); }
+  .controls { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 32px; align-self: start; }
+  .section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #a1a1aa; margin: 0 0 4px; display: flex; justify-content: space-between; align-items: center; }
+  .section h2 .chosen { text-transform: none; letter-spacing: 0; color: #e4e4e7; font-weight: 500; }
+  .section p { margin: 0 0 12px; }
+  .swatches { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
+  .swatch {
+    aspect-ratio: 1; border-radius: 10px; border: 2px solid transparent; cursor: pointer; padding: 0;
+    transition: transform .12s, border-color .12s; outline: none;
+  }
+  .swatch:hover { transform: scale(1.08); }
+  .swatch:focus-visible { border-color: #fafafa55; }
+  .swatch.selected { border-color: #fafafa; transform: scale(1.08); }
+  .custom { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .custom input[type=color] { width: 36px; height: 32px; border: 1px solid #3f3f46; border-radius: 8px; background: none; padding: 2px; cursor: pointer; }
+  .custom input[type=text] {
+    flex: 1; height: 32px; border-radius: 8px; border: 1px solid #3f3f46; background: #18181b; color: #fafafa;
+    padding: 0 10px; font-family: ui-monospace, monospace; font-size: 13px;
+  }
+  .custom input[type=text]:focus { outline: 2px solid var(--p-500); border-color: transparent; }
+  .scale { display: grid; grid-template-columns: repeat(11, 1fr); gap: 2px; margin-top: 10px; border-radius: 8px; overflow: hidden; height: 14px; }
+  .apply {
+    width: 100%; height: 46px; border: 0; border-radius: 12px; cursor: pointer; font: 600 15px var(--font); color: #fff;
+    background: linear-gradient(90deg, var(--p-500), var(--s-500)); box-shadow: 0 10px 30px -10px var(--p-500);
+    transition: filter .15s, transform .15s;
+  }
+  .apply:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .apply:disabled { opacity: .6; cursor: default; transform: none; }
+  .reset { background: none; border: 0; color: #a1a1aa; font: 13px var(--font); cursor: pointer; text-decoration: underline; padding: 0; }
+
+  /* ---------- preview ---------- */
+  .preview-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .toggle { display: inline-flex; background: #18181b; border: 1px solid #27272a; border-radius: 999px; padding: 3px; }
+  .toggle button { border: 0; background: none; color: #a1a1aa; font: 500 13px var(--font); padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+  .toggle button.on { background: #3f3f46; color: #fafafa; }
+
+  /* The mock app reads only these, so light/dark is one class swap */
+  .mock {
+    --bg: #fff; --shell: var(--b-50); --sidebar: var(--b-100); --card: #fff; --line: var(--b-200);
+    --text: var(--b-900); --text-2: var(--b-500); --text-3: var(--b-400); --heading: var(--p-600);
+    --input: var(--b-50); --input-line: var(--b-300); --nav-active-bg: #fff; --nav-active: var(--p-600);
+    --pill-off: var(--b-100); --pill-off-text: var(--b-700); --soft: var(--p-50); --soft-text: var(--p-700);
+    --login-bg: linear-gradient(180deg, var(--b-100), #fff);
+    border-radius: 18px; overflow: hidden; border: 1px solid #27272a; box-shadow: 0 30px 80px -30px #000;
+    display: grid; grid-template-columns: 1fr 1.6fr; min-height: 560px; color: var(--text);
+  }
+  .mock.dark {
+    --bg: color-mix(in srgb, var(--b-950) 30%, var(--b-900)); --shell: var(--b-900); --sidebar: var(--b-800);
+    --card: color-mix(in srgb, var(--b-800) 60%, var(--b-900)); --line: var(--b-700);
+    --text: #fff; --text-2: var(--b-400); --text-3: var(--b-500); --heading: var(--p-400);
+    --input: color-mix(in srgb, var(--b-900) 60%, var(--b-800)); --input-line: var(--b-700);
+    --nav-active-bg: var(--b-700); --nav-active: var(--p-400);
+    --pill-off: var(--b-700); --pill-off-text: var(--b-300); --soft: color-mix(in srgb, var(--p-500) 20%, transparent); --soft-text: var(--p-300);
+    --login-bg: linear-gradient(180deg, color-mix(in srgb, var(--b-800) 50%, var(--b-900)), var(--b-950));
+  }
+  .mock * { transition: background-color .25s, color .25s, border-color .25s; }
+
+  .login { background: var(--login-bg); display: grid; place-items: center; padding: 28px; position: relative; overflow: hidden; }
+  .glow { position: absolute; border-radius: 999px; filter: blur(60px); pointer-events: none; }
+  .glow.a { width: 320px; height: 320px; background: var(--s-400); opacity: .18; top: 30%; left: 10%; }
+  .glow.b { width: 220px; height: 220px; background: var(--p-400); opacity: .14; top: 10%; right: 5%; }
+  .card-login { position: relative; width: 100%; max-width: 300px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; box-shadow: 0 20px 50px -20px rgba(0,0,0,.35); }
+  .logo { width: 52px; height: 52px; border-radius: 14px; margin: 0 auto 10px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 26px; background: linear-gradient(135deg, var(--p-500), var(--s-500)); }
+  .card-login h3 { text-align: center; margin: 0; font-size: 18px; }
+  .card-login .sub { text-align: center; color: var(--text-2); font-size: 11px; margin: 4px 0 14px; }
+  .tabs { display: flex; background: var(--pill-off); border-radius: 8px; padding: 3px; margin-bottom: 12px; }
+  .tabs span { flex: 1; text-align: center; font-size: 11px; padding: 5px; border-radius: 6px; color: var(--text-2); }
+  .tabs span.on { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  .label { font-size: 10px; color: var(--text-2); margin: 8px 0 4px; }
+  .input { height: 32px; border-radius: 8px; background: var(--input); border: 1px solid var(--input-line); font-size: 11px; color: var(--text-3); display: flex; align-items: center; padding: 0 10px; }
+  .input.focus { border-color: var(--p-500); box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-500) 30%, transparent); color: var(--text); }
+  .btn-grad { margin-top: 14px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 600; background: linear-gradient(90deg, var(--p-500), var(--s-500)); }
+
+  .app { display: grid; grid-template-columns: 150px 1fr; background: var(--shell); border-left: 1px solid var(--line); }
+  .side { background: var(--sidebar); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .side .mini-logo { width: 30px; height: 30px; border-radius: 9px; margin: 0 auto 12px; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--p-500), var(--s-500)); }
+  .nav { font-size: 11px; padding: 8px 10px; border-radius: 8px; color: var(--text-2); }
+  .nav.on { background: var(--nav-active-bg); color: var(--nav-active); }
+  .side .spacer { flex: 1; }
+  .side .user { font-size: 10px; color: var(--text-2); padding: 0 6px; }
+  .side .user b { color: var(--text); display: block; font-size: 11px; }
+  .badge { display: inline-block; font-size: 8px; padding: 1px 4px; border-radius: 4px; background: #fef3c7; color: #b45309; margin-left: 4px; }
+  .main { background: var(--bg); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .main h3 { margin: 0; font-size: 18px; color: var(--heading); font-weight: 600; }
+  .main .sub { font-size: 11px; color: var(--text-2); margin-top: 2px; }
+  .pills { display: flex; gap: 6px; }
+  .pill { font-size: 10px; padding: 5px 11px; border-radius: 999px; background: var(--pill-off); color: var(--pill-off-text); }
+  .pill.on { color: #fff; background: linear-gradient(135deg, var(--p-400), var(--p-600)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .card .head { padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  .card .head i { width: 10px; height: 10px; border-radius: 3px; background: var(--heading); display: inline-block; }
+  .card .body { padding: 12px 14px; display: grid; gap: 8px; }
+  .row { display: flex; justify-content: flex-end; gap: 8px; }
+  .btn-soft { font-size: 11px; padding: 6px 12px; border-radius: 8px; background: var(--soft); color: var(--soft-text); font-weight: 500; }
+  .btn-solid { font-size: 11px; padding: 6px 12px; border-radius: 8px; background: var(--p-600); color: #fff; font-weight: 500; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .stat small { font-size: 10px; color: var(--text-2); }
+  .stat div { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  .stat .bar { height: 5px; border-radius: 9px; background: var(--pill-off); margin-top: 8px; overflow: hidden; }
+  .stat .bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--p-500), var(--s-500)); }
+
+  .done { position: fixed; inset: 0; display: none; place-items: center; background: rgba(9,9,11,.85); backdrop-filter: blur(8px); z-index: 10; }
+  .done.show { display: grid; }
+  .done .panel { text-align: center; max-width: 380px; }
+  .done .big { font-size: 40px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <aside class="controls">
+    <div class="panel">
+      <h1>__APP_NAME__</h1>
+      <div class="muted">Choose the colours for your new app. Pick a Tailwind palette, or enter a hex and a full 50–950 scale is built from it (your hex becomes the 500 shade).</div>
+    </div>
+    <div class="panel section" data-key="primary">
+      <h2>Primary <span class="chosen"></span></h2>
+      <p class="muted">Buttons, active links, headings, focus rings.</p>
+      <div class="swatches"></div>
+      <div class="custom"><input type="color" /><input type="text" placeholder="#4f46e5" spellcheck="false" /></div>
+      <div class="scale"></div>
+    </div>
+    <div class="panel section" data-key="secondary">
+      <h2>Secondary <span class="chosen"></span></h2>
+      <p class="muted">The other end of the gradients (logo, login button, glow).</p>
+      <div class="swatches"></div>
+      <div class="custom"><input type="color" /><input type="text" placeholder="#7c3aed" spellcheck="false" /></div>
+      <div class="scale"></div>
+    </div>
+    <div class="panel section" data-key="base">
+      <h2>Base <span class="chosen"></span></h2>
+      <p class="muted">Backgrounds, borders and text, in light and dark.</p>
+      <div class="swatches"></div>
+      <div class="custom"><input type="color" /><input type="text" placeholder="#71717a" spellcheck="false" /></div>
+      <div class="scale"></div>
+    </div>
+    <button class="apply">Use these colours</button>
+    <div class="error" style="color:#f87171;font-size:13px;text-align:center;display:none"></div>
+    <div style="text-align:center"><button class="reset">Back to defaults</button></div>
+  </aside>
+
+  <main>
+    <div class="preview-head">
+      <div class="muted">Live preview</div>
+      <div class="toggle"><button data-mode="light">Light</button><button data-mode="dark" class="on">Dark</button></div>
+    </div>
+    <div class="mock dark">
+      <div class="login">
+        <div class="glow a"></div><div class="glow b"></div>
+        <div class="card-login">
+          <div class="logo">__INITIAL__</div>
+          <h3>__APP_NAME__</h3>
+          <div class="sub">Sign in to access or create a new account</div>
+          <div class="tabs"><span class="on">Sign In</span><span>Register</span></div>
+          <div class="label">Email</div>
+          <div class="input focus">you@example.com</div>
+          <div class="label">Password</div>
+          <div class="input">••••••••</div>
+          <div class="btn-grad">Sign in</div>
+        </div>
+      </div>
+      <div class="app">
+        <div class="side">
+          <div class="mini-logo">__INITIAL__</div>
+          <div class="nav on">▦ Dashboard</div>
+          <div class="nav">⚙ Settings</div>
+          <div class="spacer"></div>
+          <div class="nav">☀ Light Mode</div>
+          <div class="user"><b>Admin <span class="badge">Admin</span></b>admin@example.com</div>
+        </div>
+        <div class="main">
+          <div><h3>Dashboard</h3><div class="sub">Welcome back, Admin</div></div>
+          <div class="pills"><span class="pill on">Security</span><span class="pill">Profile</span><span class="pill">Billing</span></div>
+          <div class="stats">
+            <div class="stat"><small>Users</small><div>1,284</div><div class="bar"><span style="width:72%"></span></div></div>
+            <div class="stat"><small>Active</small><div>342</div><div class="bar"><span style="width:45%"></span></div></div>
+            <div class="stat"><small>Growth</small><div>+18%</div><div class="bar"><span style="width:60%"></span></div></div>
+          </div>
+          <div class="card">
+            <div class="head"><i></i> Change Password</div>
+            <div class="body">
+              <div class="label" style="margin:0">Current Password</div>
+              <div class="input">Enter your current password</div>
+              <div class="row"><span class="btn-soft">Cancel</span><span class="btn-solid">Change Password</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="done"><div class="panel"><div class="big">✓</div><h1>Colours saved</h1><p class="muted">Head back to the terminal — create-app is finishing your app. You can close this tab.</p></div></div>
+
+<script>
+const PALETTES = __PALETTES__;
+const DEFAULTS = __DEFAULTS__;
+const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
+const GRAYS = ['slate', 'gray', 'zinc', 'neutral', 'stone'];
+const CHROMATIC = Object.keys(PALETTES).filter((name) => !GRAYS.includes(name));
+const OPTIONS = { primary: CHROMATIC, secondary: CHROMATIC, base: GRAYS };
+
+// Each choice is a palette name or { hex, scale }
+const state = { ...DEFAULTS };
+
+const hexToRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const rgbToHex = (rgb) => '#' + rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+// The hex is the 500; lighter shades mix toward white, darker toward black.
+function scaleFromHex(hex) {
+  const base = hexToRgb(hex);
+  const toWhite = { 50: 0.95, 100: 0.89, 200: 0.77, 300: 0.6, 400: 0.33 };
+  const toBlack = { 600: 0.14, 700: 0.3, 800: 0.45, 900: 0.58, 950: 0.74 };
+  const scale = {};
+  for (const shade of SHADES) {
+    if (shade === '500') scale[shade] = hex.toLowerCase();
+    else if (toWhite[shade]) scale[shade] = rgbToHex(mix(base, [255, 255, 255], toWhite[shade]));
+    else scale[shade] = rgbToHex(mix(base, [0, 0, 0], toBlack[shade]));
+  }
+  return scale;
+}
+
+const scaleOf = (choice) => (typeof choice === 'string' ? PALETTES[choice] : choice.scale);
+const normalizeHex = (value) => {
+  const v = value.trim().replace(/^#?/, '#');
+  if (/^#[0-9a-f]{3}$/i.test(v)) return '#' + [...v.slice(1)].map((c) => c + c).join('');
+  return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null;
+};
+
+function render() {
+  const root = document.documentElement.style;
+  for (const [key, prefix] of [['primary', 'p'], ['secondary', 's'], ['base', 'b']]) {
+    const scale = scaleOf(state[key]);
+    for (const shade of SHADES) root.setProperty(`--${prefix}-${shade}`, scale[shade]);
+
+    const section = document.querySelector(`.section[data-key="${key}"]`);
+    section.querySelector('.chosen').textContent = typeof state[key] === 'string' ? state[key] : state[key].hex;
+    section.querySelectorAll('.swatch').forEach((el) => el.classList.toggle('selected', el.dataset.name === state[key]));
+    section.querySelector('.scale').innerHTML = SHADES.map((s) => `<span title="${s} ${scale[s]}" style="background:${scale[s]}"></span>`).join('');
+    section.querySelector('input[type=color]').value = scale['500'];
+    const text = section.querySelector('input[type=text]');
+    if (document.activeElement !== text) text.value = typeof state[key] === 'string' ? '' : state[key].hex;
+  }
+}
+
+for (const section of document.querySelectorAll('.section')) {
+  const key = section.dataset.key;
+  const grid = section.querySelector('.swatches');
+  for (const name of OPTIONS[key]) {
+    const button = document.createElement('button');
+    button.className = 'swatch';
+    button.dataset.name = name;
+    button.title = name;
+    button.style.background = `linear-gradient(135deg, ${PALETTES[name]['400']}, ${PALETTES[name]['600']})`;
+    button.addEventListener('click', () => { state[key] = name; render(); });
+    grid.appendChild(button);
+  }
+  const setHex = (value) => { const hex = normalizeHex(value); if (hex) { state[key] = { hex, scale: scaleFromHex(hex) }; render(); } };
+  section.querySelector('input[type=color]').addEventListener('input', (e) => setHex(e.target.value));
+  section.querySelector('input[type=text]').addEventListener('input', (e) => setHex(e.target.value));
+}
+
+document.querySelectorAll('.toggle button').forEach((button) => button.addEventListener('click', () => {
+  document.querySelectorAll('.toggle button').forEach((b) => b.classList.toggle('on', b === button));
+  document.querySelector('.mock').classList.toggle('dark', button.dataset.mode === 'dark');
+}));
+
+document.querySelector('.reset').addEventListener('click', () => { Object.assign(state, DEFAULTS); render(); });
+
+document.querySelector('.apply').addEventListener('click', async (event) => {
+  event.target.disabled = true;
+  const theme = Object.fromEntries(Object.entries(state).map(([k, v]) => [k, typeof v === 'string' ? v : v.scale]));
+  try {
+    const response = await fetch('/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(theme) });
+    if (!response.ok) throw new Error(await response.text());
+    document.querySelector('.done').classList.add('show');
+  } catch (error) {
+    event.target.disabled = false;
+    const box = document.querySelector('.error');
+    box.textContent = `Could not save: ${error.message}. Is create-app still running?`;
+    box.style.display = 'block';
+  }
+});
+
+render();
+</script>
+</body>
+</html>

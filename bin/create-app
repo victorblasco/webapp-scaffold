@@ -1,0 +1,399 @@
+#!/usr/bin/env node
+// Creates a new app from this scaffold: asks for the app name, an existing
+// GitHub repo (set as origin), the repo/folder name and the API/frontend ports, then opens a page
+// in the browser to pick the colours. Copies the scaffold to ../<repo>, renames
+// every "webapp-scaffold" placeholder after the app and writes ports and theme.
+// Node built-ins only, so it runs before any `npm install`.
+//
+//   bin/create-app ["My App"] [--github=owner/my-app|-] [--repo=my-app]
+//                  [--api-port=3000] [--web-port=4000] [--colors=indigo,violet,zinc]
+//
+// --colors skips the browser page: primary,secondary,base as Tailwind names or hex.
+
+const fs = require('fs');
+const path = require('path');
+const readline = require('readline');
+const net = require('net');
+const { execSync } = require('child_process');
+const { pickColors, parseColorsFlag, scaleFromHex, scaleOf } = require('./lib/color-picker');
+
+const SCAFFOLD_ROOT = path.resolve(__dirname, '..');
+
+// Not copied: VCS, installed deps, build output, runtime junk, local secrets
+// and this CLI. Lockfiles are kept so the new app installs the same versions.
+const SKIP = new Set([
+  '.git', 'node_modules', '.next', 'out', '.DS_Store',
+  'tsconfig.tsbuildinfo', 'next-env.d.ts', '.claude',
+]);
+const SKIP_PATHS = new Set([
+  'bin',
+  'backend/log', 'backend/tmp', 'backend/storage',
+]);
+// Rails needs these directories to exist.
+const KEEP_DIRS = ['backend/log', 'backend/tmp/pids', 'backend/storage'];
+
+const DEFAULT_API_PORT = 3000;
+const DEFAULT_WEB_PORT = 4000;
+// Must match frontend/src/app/theme/theme.json and the colours in frontend/public/favicon.svg
+const DEFAULT_THEME = { primary: 'indigo', secondary: 'violet', base: 'zinc' };
+const DEFAULT_FAVICON = { primary: '#6366f1', secondary: '#8b5cf6' };
+
+const BINARY_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.ico', '.woff', '.woff2', '.ttf', '.enc']);
+
+function words(name) {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((w) => w.toLowerCase());
+}
+
+function variants(name) {
+  const w = words(name);
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  return {
+    kebab: w.join('-'),
+    snake: w.join('_'),
+    pascal: w.map(cap).join(''),
+    title: w.map(cap).join(' '),
+  };
+}
+
+// Order matters only in that each placeholder is distinct; all four are
+// replaced in a single pass per file.
+function replacements(v) {
+  return [
+    [/webapp-scaffold/g, v.kebab],
+    [/webapp_scaffold/g, v.snake],
+    [/WebappScaffold/g, v.pascal],
+    [/Webapp Scaffold/g, v.title],
+  ];
+}
+
+function copyDir(src, dest, rel, rules) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
+    if (SKIP.has(entry.name) || SKIP_PATHS.has(entryRel)) continue;
+
+    const from = path.join(src, entry.name);
+    const to = path.join(dest, entry.name);
+
+    if (entry.isDirectory()) {
+      copyDir(from, to, entryRel, rules);
+    } else if (entry.isSymbolicLink()) {
+      fs.symlinkSync(fs.readlinkSync(from), to);
+    } else {
+      copyFile(from, to, rules);
+    }
+  }
+}
+
+function copyFile(from, to, rules) {
+  const mode = fs.statSync(from).mode;
+  if (BINARY_EXT.has(path.extname(from).toLowerCase())) {
+    fs.copyFileSync(from, to);
+  } else {
+    let content = fs.readFileSync(from, 'utf8');
+    for (const [pattern, value] of rules) content = content.replace(pattern, value);
+    fs.writeFileSync(to, content);
+  }
+  fs.chmodSync(to, mode);
+}
+
+// One interface for the whole session, with its lines queued: piped input can
+// arrive while a port check is still running, before the next question is asked.
+let rl;
+const lines = [];
+const waiting = [];
+function ask(question) {
+  if (!rl) {
+    rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
+    rl.on('line', (line) => (waiting.length ? waiting.shift()(line.trim()) : lines.push(line.trim())));
+    rl.on('close', () => waiting.splice(0).forEach((resolve) => resolve('')));
+  }
+  // In a terminal readline must own the prompt: written separately, it gets
+  // wiped when readline redraws the line (e.g. on backspace).
+  if (process.stdin.isTTY) {
+    rl.setPrompt(question);
+    rl.prompt();
+  } else {
+    process.stdout.write(question);
+  }
+  if (lines.length) return Promise.resolve(lines.shift());
+  return new Promise((resolve) => waiting.push(resolve));
+}
+
+function canListen(port, host) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    // No IPv6 on this machine is not a conflict
+    server.once('error', (error) => resolve(error.code === 'EADDRNOTAVAIL' || error.code === 'EAFNOSUPPORT'));
+    server.listen({ port, host, ipv6Only: host === '::' }, () => server.close(() => resolve(true)));
+  });
+}
+
+// Checked per family: on macOS a socket on :: binds fine even while another
+// process (e.g. an ssh tunnel) holds the same port on 0.0.0.0, and the other way round.
+async function isPortFree(port) {
+  return (await canListen(port, '0.0.0.0')) && (await canListen(port, '::'));
+}
+
+function parsePort(value) {
+  const port = Number(value);
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
+}
+
+async function askPort(label, fallback, taken) {
+  for (;;) {
+    const answer = await ask(`${label} port [${fallback}]: `);
+    const port = answer === '' ? fallback : parsePort(answer);
+
+    if (!port) {
+      console.log('  Enter a number between 1 and 65535.');
+    } else if (port === taken) {
+      console.log(`  ${port} is already the API port.`);
+    } else if (await isPortFree(port)) {
+      return port;
+    } else if (/^y/i.test(await ask(`  Port ${port} is in use on this machine. Use it anyway? [y/N]: `))) {
+      return port;
+    }
+  }
+}
+
+const REPO_NAME = /^[A-Za-z0-9._-]+$/;
+
+// The repo (and folder) name is separate from the app name: "Doily" can live
+// in doily-app. Placeholders follow the app name; only the folder uses this.
+// Not asked when there's a GitHub repo: its name is used (unless that folder is taken).
+async function askRepo(fallback) {
+  for (;;) {
+    const answer = await ask(`Repo name [${fallback}]: `);
+    const repo = answer || fallback;
+    const target = path.resolve(SCAFFOLD_ROOT, '..', repo);
+
+    if (!REPO_NAME.test(repo)) {
+      console.log('  Use only letters, numbers, ".", "-" and "_".');
+    } else if (fs.existsSync(target)) {
+      console.log(`  ${target} already exists.`);
+    } else {
+      return repo;
+    }
+  }
+}
+
+// Owner of the scaffold's own GitHub remote, so a bare "my-app" means <you>/my-app.
+function githubOwner() {
+  try {
+    const url = execSync('git remote get-url origin', { cwd: SCAFFOLD_ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+    return parseGithub(url.trim())?.owner || null;
+  } catch {
+    return null;
+  }
+}
+
+// Accepts owner/name, git@github.com:owner/name(.git) or https://github.com/owner/name(.git)
+function parseGithub(value) {
+  const match = value.match(/^(?:git@github\.com:|https:\/\/github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/);
+  return match ? { owner: match[1], name: match[2] } : null;
+}
+
+// 'empty' | 'not-empty' | 'missing', or null when gh isn't installed/logged in
+function githubStatus({ owner, name }) {
+  try {
+    execSync('gh auth status', { stdio: 'ignore' });
+  } catch {
+    return null;
+  }
+  try {
+    const out = execSync(`gh repo view ${owner}/${name} --json isEmpty`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+    return JSON.parse(out).isEmpty ? 'empty' : 'not-empty';
+  } catch {
+    return 'missing';
+  }
+}
+
+// Asked before the repo name, which then defaults to the GitHub repo's name.
+async function askGithub() {
+  const owner = githubOwner();
+  for (;;) {
+    const answer = await ask(`Existing GitHub repo? (${owner ? 'name, ' : ''}owner/name or URL; Enter if none): `);
+    if (answer === '' || answer === '-') return null;
+
+    const github = parseGithub(answer) || (owner && REPO_NAME.test(answer) ? { owner, name: answer } : null);
+    if (!github) {
+      console.log('  Use owner/name or a github.com URL.');
+      continue;
+    }
+
+    const status = githubStatus(github);
+    if (status === 'empty' || status === null) return github;
+    const problem = status === 'missing'
+      ? `${github.owner}/${github.name} was not found on GitHub (or you have no access).`
+      : `${github.owner}/${github.name} is not empty, so the first push will be rejected.`;
+    if (/^y/i.test(await ask(`  ${problem} Use it anyway? [y/N]: `))) return github;
+  }
+}
+
+function parseArgs(argv) {
+  const args = { name: null, repo: null, github: null, apiPort: null, webPort: null, colors: null };
+  for (const arg of argv) {
+    const [flag, value] = arg.split('=');
+    if (flag === '--repo') args.repo = value;
+    else if (flag === '--github') args.github = value;
+    else if (flag === '--colors') args.colors = value;
+    else if (flag === '--api-port') args.apiPort = parsePort(value);
+    else if (flag === '--web-port') args.webPort = parsePort(value);
+    else if (!arg.startsWith('--')) args.name = arg;
+  }
+  return args;
+}
+
+// Rewrites part of a copied file. Throws if the text isn't there, so a change
+// in the scaffold that breaks the port setup fails loudly instead of silently.
+function edit(root, rel, pairs) {
+  const file = path.join(root, rel);
+  let content = fs.readFileSync(file, 'utf8');
+  for (const [from, to] of pairs) {
+    if (!content.includes(from)) throw new Error(`create-app: "${from}" not found in ${rel}`);
+    content = content.split(from).join(to);
+  }
+  fs.writeFileSync(file, content);
+}
+
+function applyPorts(root, apiPort, webPort) {
+  const apiUrl = `http://localhost:${apiPort}`;
+  const defaultApiUrl = `http://localhost:${DEFAULT_API_PORT}`;
+  const defaultWebUrl = `http://localhost:${DEFAULT_WEB_PORT}`;
+
+  const webUrl = `http://localhost:${webPort}`;
+  for (const env of ['backend/env.example', 'backend/.env']) {
+    edit(root, env, [
+      [`API_PORT=${DEFAULT_API_PORT}`, `API_PORT=${apiPort}`],
+      [`CORS_ORIGINS=${defaultWebUrl}`, `CORS_ORIGINS=${webUrl}`],
+    ]);
+  }
+  edit(root, 'frontend/.env.local', [[defaultApiUrl, apiUrl]]);
+  edit(root, 'frontend/.env.example', [[defaultApiUrl, apiUrl]]);
+  edit(root, 'frontend/src/app/constants/app.ts', [[defaultApiUrl, apiUrl]]);
+  edit(root, 'frontend/package.json', [[`-p ${DEFAULT_WEB_PORT}`, `-p ${webPort}`]]);
+  edit(root, 'README.md', [[defaultApiUrl, apiUrl], [defaultWebUrl, webUrl]]);
+}
+
+function applyTheme(root, theme) {
+  fs.writeFileSync(path.join(root, 'frontend/src/app/theme/theme.json'), JSON.stringify(theme, null, 2) + '\n');
+  edit(root, 'frontend/public/favicon.svg', [
+    [DEFAULT_FAVICON.primary, scaleOf(theme.primary)['500']],
+    [DEFAULT_FAVICON.secondary, scaleOf(theme.secondary)['500']],
+  ]);
+}
+
+const describeColor = (color) => (typeof color === 'string' ? color : `custom ${color['500']}`);
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const name = args.name || (await ask('App name: '));
+  const v = variants(name);
+
+  if (!v.kebab || !/^[a-z]/.test(v.kebab)) {
+    console.error('The name must contain letters and start with one (e.g. "My App").');
+    process.exit(1);
+  }
+
+  let github = null;
+  if (args.github && args.github !== '-') {
+    github = parseGithub(args.github);
+    if (!github) {
+      console.error('--github must be owner/name or a github.com URL.');
+      process.exit(1);
+    }
+  } else if (!args.github) {
+    github = await askGithub();
+  }
+  const remote = github && `git@github.com:${github.owner}/${github.name}.git`;
+
+  // With a GitHub repo the name is already known; only ask if its folder is taken
+  let repo = args.repo || (args.github ? github?.name || v.kebab : null);
+  if (!repo && github) {
+    repo = github.name;
+    if (fs.existsSync(path.resolve(SCAFFOLD_ROOT, '..', repo))) {
+      console.log(`  ${path.resolve(SCAFFOLD_ROOT, '..', repo)} already exists; pick another folder name.`);
+      repo = await askRepo(`${github.name}-2`);
+    }
+  }
+  repo ||= await askRepo(v.kebab);
+  const target = path.resolve(SCAFFOLD_ROOT, '..', repo);
+  if (!REPO_NAME.test(repo)) {
+    console.error('The repo name can only contain letters, numbers, ".", "-" and "_".');
+    process.exit(1);
+  }
+  if (fs.existsSync(target)) {
+    console.error(`${target} already exists. Pick another name or remove it first.`);
+    process.exit(1);
+  }
+
+  const apiPort = args.apiPort || (await askPort('API', DEFAULT_API_PORT, null));
+  const webPort = args.webPort || (await askPort('Frontend', apiPort === DEFAULT_WEB_PORT ? apiPort + 1 : DEFAULT_WEB_PORT, apiPort));
+  rl?.close();
+
+  if (apiPort === webPort) {
+    console.error('The API and the frontend need different ports.');
+    process.exit(1);
+  }
+
+  let theme;
+  if (args.colors) {
+    theme = parseColorsFlag(args.colors, scaleFromHex);
+    if (!theme) {
+      console.error('--colors must be primary,secondary,base as Tailwind colour names or hex values.');
+      process.exit(1);
+    }
+  } else {
+    theme = await pickColors({ appName: v.title, defaults: DEFAULT_THEME });
+  }
+
+  console.log(`\nCreating ${v.title} in ${target}`);
+  console.log(`  repo: ${repo}   GitHub: ${remote || '(none)'}`);
+  console.log(`  kebab: ${v.kebab}   snake: ${v.snake}   module: ${v.pascal}`);
+  console.log(`  API port: ${apiPort}   frontend port: ${webPort}`);
+  console.log(`  colours: primary ${describeColor(theme.primary)}, secondary ${describeColor(theme.secondary)}, base ${describeColor(theme.base)}\n`);
+
+  copyDir(SCAFFOLD_ROOT, target, '', replacements(v));
+  for (const dir of KEEP_DIRS) {
+    fs.mkdirSync(path.join(target, dir), { recursive: true });
+    fs.writeFileSync(path.join(target, dir, '.keep'), '');
+  }
+  applyPorts(target, apiPort, webPort);
+  applyTheme(target, theme);
+
+  try {
+    execSync('git init -q -b main && git add -A', { cwd: target, stdio: 'ignore' });
+    if (remote) execSync(`git remote add origin ${remote}`, { cwd: target, stdio: 'ignore' });
+    console.log(`Initialized a git repository on main (files staged, not committed)${remote ? `, origin → ${remote}` : ''}.`);
+  } catch {
+    console.log('git not available: skipped git init.');
+  }
+
+  console.log(`
+Next steps:
+
+  cd ${target}
+
+  # Backend (Docker): http://localhost:${apiPort}
+  cd backend && make setup && make run
+
+  # Frontend: http://localhost:${webPort}
+  cd frontend && npm install && npm run dev
+
+Log in with the seeded admin from backend/db/seeds.rb and change its password in Settings.
+${remote ? `
+First push (create the repo on GitHub first if it doesn't exist):
+
+  git commit -m "Initial commit from webapp-scaffold" && git push -u origin main
+` : ''}`);
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exit(1);
+});

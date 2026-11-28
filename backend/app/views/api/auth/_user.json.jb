@@ -1,0 +1,8 @@
+{
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  api_key: user.api_key,
+  is_admin: user.is_admin,
+  locale: user.locale
+}

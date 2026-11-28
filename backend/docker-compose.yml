@@ -1,0 +1,33 @@
+# Explicit project name: without it Compose uses the folder name ("backend"),
+# which would share containers and volumes with any other app laid out the same way.
+name: webapp-scaffold
+
+
+services:
+  api:
+    build: .
+    entrypoint: ["sh", "docker-entrypoint.sh"]
+    command: ["rails", "server", "-p", "3000", "-b", "0.0.0.0"]
+    ports:
+      - "${API_PORT:-3000}:3000"
+    tty: true
+    stdin_open: true
+    env_file: .env
+    volumes:
+      - ./:/opt/app
+      - bundle:/usr/local/bundle
+    depends_on:
+      - db
+
+  db:
+    image: postgres:16.2-alpine
+    expose:
+      - "5432"
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
+  bundle:

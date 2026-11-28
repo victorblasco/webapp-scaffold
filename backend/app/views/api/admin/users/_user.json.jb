@@ -1,0 +1,8 @@
+{
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  is_admin: user.is_admin,
+  verified_at: user.verified_at,
+  created_at: user.created_at
+}

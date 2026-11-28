@@ -1,0 +1,1 @@
+render partial: 'api/admin/users/user', locals: { user: @user }
