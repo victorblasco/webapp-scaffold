@@ -18,6 +18,8 @@ It asks for:
 2. The repo/folder name, only without a GitHub repo (default: the app name in
    kebab-case). With one, its name is the folder name.
 3. The API and frontend ports (default 3000/4000, warning if one is already in use).
+4. Whether login is **required** (default) or **optional**; see [Login modes](#login-modes).
+   `--login=required|optional` skips the question.
 
 Then it copies this repo to `../<repo>` and renames every placeholder after the
 app name (`webapp-scaffold`, `webapp_scaffold`, `WebappScaffold`, `Webapp Scaffold`):
@@ -56,13 +58,27 @@ credentials and change the password in Settings after the first login.
 To change ports later: `API_PORT` and `CORS_ORIGINS` in `backend/.env` together
 with `NEXT_PUBLIC_API_URL` in `frontend/.env.local`, and `-p` in `frontend/package.json`.
 
+## Login modes
+
+| | required (default) | optional |
+|---|---|---|
+| Signed out | the login page stands in for every page | pages are public; sign in from the sidebar ("Sign in" opens the form in place) |
+| Private pages | all of them | the ones that set `requiresAuth` (Settings); signed out they show a sign-in form instead |
+| Signup | the account waits for an admin to verify it | the account is verified and signed in straight away |
+
+Two settings decide it, and `bin/create-app` sets both: `LOGIN_REQUIRED` in
+`frontend/src/app/constants/app.ts` and `config.x.verify_signups` in
+`backend/config/application.rb`. Change them together to switch an app later.
+
 ## Auth
 
 - `has_secure_password` (bcrypt) and a per-user `api_key` token, sent as the
   `X-Auth` header. No sessions or cookies.
 - `POST /api/auth/signup` creates an **unverified** user. They can't log in
-  (403) until an admin verifies them: `POST /api/admin/users/:id/verify`, or
-  `make console` → `User.find(id).update!(verified_at: Time.current)`.
+  (403) or use the API until an admin verifies them: `POST /api/admin/users/:id/verify`, or
+  `make console` → `User.find(id).update!(verified_at: Time.current)`. With
+  `config.x.verify_signups = false` (login optional) the user is verified on
+  signup, and the response carries their `api_key`.
 - `POST /api/auth/login` returns the user plus `api_key`. The key is kept across
   logins, so several devices can share it. `POST /api/auth/logout` clears it,
   which signs out every device.
@@ -81,6 +97,7 @@ with `NEXT_PUBLIC_API_URL` in `frontend/.env.local`, and `-p` in `frontend/packa
 
 - **Backend endpoint:**
   - add a controller under `app/controllers/api/` that inherits `Api::AppController` (it requires login)
+    or `Api::PublicController` (anyone can call it; `current_user` is nil when signed out)
   - render a `.json.jb` view
   - put logic in `app/services/<domain>/` and param checks in `app/validators/<domain>/`
   - admin-only endpoints go under `Api::Admin::BaseController`
@@ -91,6 +108,7 @@ with `NEXT_PUBLIC_API_URL` in `frontend/.env.local`, and `-p` in `frontend/packa
 - **Frontend page:**
   - `src/pages/<name>/index.tsx` is a thin wrapper around `src/app/components/pages/<Name>Page/`
   - add the link in `src/app/components/sidebar.tsx`
+  - with optional login, set `MyPage.requiresAuth = true` on the page if it needs an account
   - add the API calls to `src/app/services/api.ts`
   - add the strings to `src/locales/{en,es}.json`
 

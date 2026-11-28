@@ -21,11 +21,14 @@
     "success_message": "Tu cuenta ha sido creada. Por favor espera a que un administrador verifique tu cuenta antes de iniciar sesión.",
     "pending_title": "Cuenta pendiente de verificación",
     "pending_message": "Tu cuenta aún no ha sido verificada. Por favor espera a que un administrador la verifique antes de iniciar sesión.",
-    "footer": "{{year}} © {{appName}}. Todos los derechos reservados."
+    "footer": "{{year}} © {{appName}}. Todos los derechos reservados.",
+    "required_title": "Inicia sesión para ver esta página",
+    "required_message": "Solo está disponible con una cuenta."
   },
   "nav": {
     "dashboard": "Dashboard",
     "settings": "Ajustes",
+    "login": "Iniciar sesión",
     "logout": "Cerrar sesión",
     "light_mode": "Modo claro",
     "dark_mode": "Modo oscuro",
@@ -35,6 +38,7 @@
   "dashboard": {
     "title": "Dashboard",
     "subtitle": "Hola de nuevo, {{name}}",
+    "subtitle_guest": "Te damos la bienvenida",
     "empty_title": "Aún no hay nada aquí",
     "empty_message": "Aquí empieza tu app."
   },

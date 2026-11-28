@@ -10,7 +10,8 @@ class Auth::UserCreator
   end
 
   def create!
-    User.create(name: name, email: email, password: password)
+    verified_at = Time.current unless Rails.configuration.x.verify_signups
+    User.create(name: name, email: email, password: password, verified_at: verified_at)
 
   rescue ActiveRecord::RecordNotUnique
     raise UserAlreadyExists

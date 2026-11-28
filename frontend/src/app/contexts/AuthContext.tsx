@@ -20,7 +20,8 @@ interface AuthContextType {
   isAdmin: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  // Resolves true when the new account is signed in straight away (no verification)
+  register: (name: string, email: string, password: string) => Promise<boolean>;
   logout: () => void;
   clearError: () => void;
   error: string | null;
@@ -112,7 +113,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error('Registration failed. Please try again.');
       }
 
-      // Registration successful - user needs to wait for verification
+      // A verified account comes back with its key; one waiting for an admin doesn't
+      const userData: User = await response.json();
+      if (!userData.api_key) return false;
+
+      setUser(userData);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(userData));
+      return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Registration failed';
       setError(message);

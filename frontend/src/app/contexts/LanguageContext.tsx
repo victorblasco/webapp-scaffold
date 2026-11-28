@@ -39,8 +39,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     setLanguage(next);
     i18n.changeLanguage(next);
     localStorage.setItem(LANGUAGE_STORAGE_KEY, next);
-    // Persist to backend silently — if it fails the UI still works via localStorage
-    apiService.updateLocale(next).catch(() => {});
+    // Persist to backend silently — if it fails the UI still works via localStorage.
+    // Signed out (login optional) there's no one to save it for.
+    if (user) apiService.updateLocale(next).catch(() => {});
   };
 
   return (

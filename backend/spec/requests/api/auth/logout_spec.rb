@@ -27,4 +27,15 @@ describe 'POST /api/auth/logout', type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
   end
+
+  context 'when the user is not verified yet' do
+    let!(:user) { create(:user, :unverified) }
+
+    it 'returns 401 even with their key' do
+      post '/api/auth/logout', headers: { 'X-Auth': user.api_key }
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(user.reload.api_key).to be_present
+    end
+  end
 end

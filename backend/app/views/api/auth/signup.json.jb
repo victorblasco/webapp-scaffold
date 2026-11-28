@@ -1,1 +1,5 @@
-render partial: 'api/auth/user', locals: { user: @user }
+user = render partial: 'api/auth/user', locals: { user: @user }
+
+# An account waiting for verification can't sign in yet, so it gets no key.
+# One that's verified on signup is signed in straight away.
+@user.verified? ? user : user.except(:api_key)

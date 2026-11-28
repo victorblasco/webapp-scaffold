@@ -26,6 +26,23 @@ describe 'POST /api/auth/signup', type: :request do
       it 'creates a user' do
         expect { post '/api/auth/signup', params: params.to_json, headers: headers }.to change(User, :count).by(1)
       end
+
+      it 'leaves the user unverified and returns no key' do
+        post '/api/auth/signup', params: params.to_json, headers: headers
+
+        expect(User.find_by(email: email)).not_to be_verified
+        expect(response.parsed_body).not_to have_key('api_key')
+      end
+
+      context 'when signups are not verified (login is optional)', :no_signup_verification do
+        it 'verifies the user and returns their key' do
+          post '/api/auth/signup', params: params.to_json, headers: headers
+
+          user = User.find_by(email: email)
+          expect(user).to be_verified
+          expect(response.parsed_body['api_key']).to eq(user.api_key)
+        end
+      end
     end
 
     context 'when the User exists' do

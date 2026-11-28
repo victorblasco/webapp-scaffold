@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/router';
 import { ReactNode } from 'react';
-import { RiDashboardLine, RiLogoutBoxLine, RiUserLine, RiShieldUserLine, RiCloseLine, RiSunLine, RiMoonLine, RiSettings4Line } from '@remixicon/react';
+import { RiDashboardLine, RiLoginBoxLine, RiLogoutBoxLine, RiUserLine, RiShieldUserLine, RiCloseLine, RiSunLine, RiMoonLine, RiSettings4Line } from '@remixicon/react';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Logo } from 'components/ui/Logo';
@@ -11,6 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSidebar } from '../contexts/SidebarContext';
 import { useMobileHeaderSlot } from '../contexts/MobileHeaderContext';
 import { useTranslation } from 'react-i18next';
+import { LoginMenu } from './auth/LoginMenu';
 
 function SidebarLink({ href, text, icon, isActive, badge, onClick }: { href: string, text: string, icon: ReactNode, isActive?: boolean, badge?: string, onClick?: () => void }) {
   const bgColor = isActive
@@ -46,6 +47,8 @@ function SidebarLink({ href, text, icon, isActive, badge, onClick }: { href: str
 export function MobileHeader() {
   const { toggle } = useSidebar();
   const action = useMobileHeaderSlot();
+  const { user } = useAuth();
+  const { t } = useTranslation();
 
   // Pure CSS for the responsive visibility: xl:hidden hides it on desktop.
   return (
@@ -57,7 +60,16 @@ export function MobileHeader() {
       >
         <Logo size={36} />
       </button>
-      {action}
+      {/* Signed out (login optional): opens the sidebar, where the sign-in form is */}
+      {action ?? (!user && (
+        <button
+          onClick={toggle}
+          className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-base-600 dark:text-base-300 hover:text-primary-500 dark:hover:text-primary-400 transition-colors"
+        >
+          <RiLoginBoxLine size={18} />
+          {t('nav.login')}
+        </button>
+      ))}
     </div>
   );
 }
@@ -128,15 +140,17 @@ export default function Sidebar() {
                 onClick={handleLinkClick}
               />
             </li>
-            <li>
-              <SidebarLink
-                href="/settings"
-                text={t('nav.settings')}
-                icon={<RiSettings4Line size={18} />}
-                isActive={isActive('settings')}
-                onClick={handleLinkClick}
-              />
-            </li>
+            {user && (
+              <li>
+                <SidebarLink
+                  href="/settings"
+                  text={t('nav.settings')}
+                  icon={<RiSettings4Line size={18} />}
+                  isActive={isActive('settings')}
+                  onClick={handleLinkClick}
+                />
+              </li>
+            )}
           </ul>
         </nav>
 
@@ -168,40 +182,43 @@ export default function Sidebar() {
             </p>
           </button>
 
-          {/* User info */}
-          {user && (
-            <div className="mb-3 px-2">
-              <div className="flex items-center gap-2 text-base-600 dark:text-base-300">
-                {isAdmin ? (
-                  <RiShieldUserLine size={16} className="text-primary-500 dark:text-primary-400 flex-shrink-0" />
-                ) : (
-                  <RiUserLine size={16} className="text-primary-500 dark:text-primary-400 flex-shrink-0" />
-                )}
-                <div className="truncate flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium truncate">
-                      {user.name.trim().split(/\s+/).slice(0, 2).join(' ')}
-                    </p>
-                    {isAdmin && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 font-medium flex-shrink-0">
-                        Admin
-                      </span>
-                    )}
+          {/* User info and logout; signed out (login optional), the sign-in dropdown */}
+          {user ? (
+            <>
+              <div className="mb-3 px-2">
+                <div className="flex items-center gap-2 text-base-600 dark:text-base-300">
+                  {isAdmin ? (
+                    <RiShieldUserLine size={16} className="text-primary-500 dark:text-primary-400 flex-shrink-0" />
+                  ) : (
+                    <RiUserLine size={16} className="text-primary-500 dark:text-primary-400 flex-shrink-0" />
+                  )}
+                  <div className="truncate flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium truncate">
+                        {user.name.trim().split(/\s+/).slice(0, 2).join(' ')}
+                      </p>
+                      {isAdmin && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 font-medium flex-shrink-0">
+                          Admin
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-base-400 dark:text-base-500 truncate">{user.email}</p>
                   </div>
-                  <p className="text-xs text-base-400 dark:text-base-500 truncate">{user.email}</p>
                 </div>
               </div>
-            </div>
-          )}
 
-          {/* Logout button */}
-          <button
-            onClick={handleLogout}
-            className="w-full px-4 py-2.5 rounded-lg bg-transparent hover:bg-red-50 dark:hover:bg-red-900/30 text-base-600 dark:text-base-300 hover:text-red-600 dark:hover:text-red-400 flex items-center gap-3 transition-colors"
-          >
-            <RiLogoutBoxLine size={18} />
-            <p style={{ fontFamily: 'Noto Sans', fontWeight: 400 }} className="text-sm">{t('nav.logout')}</p>
-          </button>
+              <button
+                onClick={handleLogout}
+                className="w-full px-4 py-2.5 rounded-lg bg-transparent hover:bg-red-50 dark:hover:bg-red-900/30 text-base-600 dark:text-base-300 hover:text-red-600 dark:hover:text-red-400 flex items-center gap-3 transition-colors"
+              >
+                <RiLogoutBoxLine size={18} />
+                <p style={{ fontFamily: 'Noto Sans', fontWeight: 400 }} className="text-sm">{t('nav.logout')}</p>
+              </button>
+            </>
+          ) : (
+            <LoginMenu />
+          )}
 
         </div>
       </aside>

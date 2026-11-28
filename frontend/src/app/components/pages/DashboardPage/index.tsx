@@ -17,7 +17,7 @@ export function DashboardPage() {
           {t('dashboard.title')}
         </h1>
         <p className="text-sm text-base-500 dark:text-base-400 mt-1">
-          {t('dashboard.subtitle', { name: user?.name.trim().split(/\s+/)[0] })}
+          {user ? t('dashboard.subtitle', { name: user.name.trim().split(/\s+/)[0] }) : t('dashboard.subtitle_guest')}
         </p>
       </div>
 

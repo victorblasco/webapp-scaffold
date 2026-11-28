@@ -26,6 +26,10 @@ module WebappScaffold
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    # New accounts wait for an admin to verify them (POST /api/admin/users/:id/verify)
+    # before they can sign in. bin/create-app turns it off when login is optional.
+    config.x.verify_signups = true
+
     config.generators do |g|
       g.test_framework :rspec
     end

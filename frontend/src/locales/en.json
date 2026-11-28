@@ -21,11 +21,14 @@
     "success_message": "Your account has been created. Please wait for an administrator to verify your account before you can sign in.",
     "pending_title": "Account Pending Verification",
     "pending_message": "Your account has not been verified yet. Please wait for an administrator to verify your account before you can sign in.",
-    "footer": "{{year}} © {{appName}}. All rights reserved."
+    "footer": "{{year}} © {{appName}}. All rights reserved.",
+    "required_title": "Sign in to see this page",
+    "required_message": "It's only available with an account."
   },
   "nav": {
     "dashboard": "Dashboard",
     "settings": "Settings",
+    "login": "Sign in",
     "logout": "Logout",
     "light_mode": "Light Mode",
     "dark_mode": "Dark Mode",
@@ -35,6 +38,7 @@
   "dashboard": {
     "title": "Dashboard",
     "subtitle": "Welcome back, {{name}}",
+    "subtitle_guest": "Welcome",
     "empty_title": "Nothing here yet",
     "empty_message": "This is where your app starts."
   },

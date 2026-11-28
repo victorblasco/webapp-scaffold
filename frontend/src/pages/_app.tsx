@@ -7,12 +7,17 @@ import { SidebarProvider } from '../app/contexts/SidebarContext';
 import { ThemeProvider } from '../app/contexts/ThemeContext';
 import { LanguageProvider } from '../app/contexts/LanguageContext';
 import { LoginPage } from '../app/components/LoginPage';
+import { SignInRequired } from '../app/components/auth/SignInRequired';
 import Loading from '../app/components/ui/Loading';
-import { APP_NAME } from '../app/constants/app';
+import { APP_NAME, LOGIN_REQUIRED } from '../app/constants/app';
 import '../app/globals.css';
 import '../app/i18n';
 
-function AuthenticatedApp({ Component, pageProps }: { Component: AppProps['Component'], pageProps: AppProps['pageProps'] }) {
+// A page opts into needing a session with `MyPage.requiresAuth = true`. It only
+// matters when login is optional: with LOGIN_REQUIRED every page needs one.
+type Page = AppProps['Component'] & { requiresAuth?: boolean };
+
+function AuthenticatedApp({ Component, pageProps }: { Component: Page, pageProps: AppProps['pageProps'] }) {
   const { isAuthenticated, isLoading } = useAuth();
 
   // Show loading state while checking auth
@@ -24,15 +29,15 @@ function AuthenticatedApp({ Component, pageProps }: { Component: AppProps['Compo
     );
   }
 
-  // Every route shows the login page in place until the user signs in
-  if (!isAuthenticated) {
+  // LOGIN_REQUIRED: every route shows the login page in place until the user signs in
+  if (!isAuthenticated && LOGIN_REQUIRED) {
     return <LoginPage />;
   }
 
   return (
     <SidebarProvider>
       <Layout>
-        <Component {...pageProps} />
+        {!isAuthenticated && Component.requiresAuth ? <SignInRequired /> : <Component {...pageProps} />}
       </Layout>
     </SidebarProvider>
   );

@@ -1,28 +1,19 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/router';
-import { useAuth } from '../app/contexts/AuthContext';
 import Loading from '../app/components/ui/Loading';
 
+// While a login is required, _app.tsx shows the login page here instead, so
+// this only runs once there's someone who may see the dashboard.
 export default function HomePage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading } = useAuth();
 
   useEffect(() => {
-    // Only redirect when authenticated and not loading
-    if (!isLoading && isAuthenticated) {
-      router.replace('/dashboard');
-    }
-  }, [isAuthenticated, isLoading, router]);
+    router.replace('/dashboard');
+  }, [router]);
 
-  // Show loading while checking auth or redirecting
-  if (isLoading || isAuthenticated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loading />
-      </div>
-    );
-  }
-
-  // LoginPage will be shown by _app.tsx when not authenticated
-  return null;
+  return (
+    <div className="min-h-screen flex items-center justify-center">
+      <Loading />
+    </div>
+  );
 }

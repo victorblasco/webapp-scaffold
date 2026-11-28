@@ -12,6 +12,14 @@ describe Auth::UserCreator do
       it 'creates a User' do
         expect { subject.create! }.to change(User, :count).by(1)
       end
+
+      it 'leaves it unverified' do
+        expect(subject.create!).not_to be_verified
+      end
+
+      it 'verifies it when signups are not verified', :no_signup_verification do
+        expect(subject.create!).to be_verified
+      end
     end
 
     context 'when the User exists' do

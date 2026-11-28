@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Creates a new app from this scaffold: asks for the app name, an existing
-// GitHub repo (set as origin), the repo/folder name and the API/frontend ports, then opens a page
+// GitHub repo (set as origin), the repo/folder name, the API/frontend ports and
+// whether login is required or optional, then opens a page
 // in the browser to pick the colours. Copies the scaffold to ../<repo>, renames
 // every "webapp-scaffold" placeholder after the app and writes ports and theme.
 // Node built-ins only, so it runs before any `npm install`.
 //
 //   bin/create-app ["My App"] [--github=owner/my-app|-] [--repo=my-app]
-//                  [--api-port=3000] [--web-port=4000] [--colors=indigo,violet,zinc]
+//                  [--api-port=3000] [--web-port=4000] [--login=required|optional]
+//                  [--colors=indigo,violet,zinc]
 //
 // --colors skips the browser page: primary,secondary,base as Tailwind names or hex.
 
@@ -161,6 +163,20 @@ async function askPort(label, fallback, taken) {
   }
 }
 
+// required: every page needs a session and the login page covers the app; new
+// accounts wait for an admin. optional: pages are public, you sign in from the
+// sidebar and new accounts are signed in straight away.
+const LOGIN_MODES = ['required', 'optional'];
+
+async function askLogin() {
+  for (;;) {
+    const answer = (await ask('Login (r)equired on every page, or (o)ptional with public pages? [R/o]: ')).toLowerCase();
+    if (answer === '' || 'required'.startsWith(answer)) return 'required';
+    if ('optional'.startsWith(answer)) return 'optional';
+    console.log('  Answer r or o.');
+  }
+}
+
 const REPO_NAME = /^[A-Za-z0-9._-]+$/;
 
 // The repo (and folder) name is separate from the app name: "Doily" can live
@@ -236,12 +252,13 @@ async function askGithub() {
 }
 
 function parseArgs(argv) {
-  const args = { name: null, repo: null, github: null, apiPort: null, webPort: null, colors: null };
+  const args = { name: null, repo: null, github: null, apiPort: null, webPort: null, login: null, colors: null };
   for (const arg of argv) {
     const [flag, value] = arg.split('=');
     if (flag === '--repo') args.repo = value;
     else if (flag === '--github') args.github = value;
     else if (flag === '--colors') args.colors = value;
+    else if (flag === '--login') args.login = value;
     else if (flag === '--api-port') args.apiPort = parsePort(value);
     else if (flag === '--web-port') args.webPort = parsePort(value);
     else if (!arg.startsWith('--')) args.name = arg;
@@ -278,6 +295,13 @@ function applyPorts(root, apiPort, webPort) {
   edit(root, 'frontend/src/app/constants/app.ts', [[defaultApiUrl, apiUrl]]);
   edit(root, 'frontend/package.json', [[`-p ${DEFAULT_WEB_PORT}`, `-p ${webPort}`]]);
   edit(root, 'README.md', [[defaultApiUrl, apiUrl], [defaultWebUrl, webUrl]]);
+}
+
+// The scaffold is login-required; optional flips the two settings that decide it
+function applyLogin(root, login) {
+  if (login !== 'optional') return;
+  edit(root, 'frontend/src/app/constants/app.ts', [['LOGIN_REQUIRED = true', 'LOGIN_REQUIRED = false']]);
+  edit(root, 'backend/config/application.rb', [['config.x.verify_signups = true', 'config.x.verify_signups = false']]);
 }
 
 function applyTheme(root, theme) {
@@ -334,12 +358,18 @@ async function main() {
 
   const apiPort = args.apiPort || (await askPort('API', DEFAULT_API_PORT, null));
   const webPort = args.webPort || (await askPort('Frontend', apiPort === DEFAULT_WEB_PORT ? apiPort + 1 : DEFAULT_WEB_PORT, apiPort));
-  rl?.close();
 
   if (apiPort === webPort) {
     console.error('The API and the frontend need different ports.');
     process.exit(1);
   }
+
+  if (args.login && !LOGIN_MODES.includes(args.login)) {
+    console.error('--login must be required or optional.');
+    process.exit(1);
+  }
+  const login = args.login || (await askLogin());
+  rl?.close();
 
   let theme;
   if (args.colors) {
@@ -356,6 +386,7 @@ async function main() {
   console.log(`  repo: ${repo}   GitHub: ${remote || '(none)'}`);
   console.log(`  kebab: ${v.kebab}   snake: ${v.snake}   module: ${v.pascal}`);
   console.log(`  API port: ${apiPort}   frontend port: ${webPort}`);
+  console.log(`  login: ${login}`);
   console.log(`  colours: primary ${describeColor(theme.primary)}, secondary ${describeColor(theme.secondary)}, base ${describeColor(theme.base)}\n`);
 
   copyDir(SCAFFOLD_ROOT, target, '', replacements(v));
@@ -364,6 +395,7 @@ async function main() {
     fs.writeFileSync(path.join(target, dir, '.keep'), '');
   }
   applyPorts(target, apiPort, webPort);
+  applyLogin(target, login);
   applyTheme(target, theme);
 
   try {
